@@ -212,9 +212,9 @@ export const harvardLayout = {
       }
     ],
     // Contact information
-    phone: '+91 7969325899',
-    email: 'support@harvardlearning.com',
-    address: 'Address: SG Highway, Bodakdev, Ahmedabad, Gujarat – 380054, India',
+    phone: '+91 8062386660',
+    email: 'support@harvardlearning.in',
+    address: 'Address: Parshwa Tower 2, 601, Sarkhej - Gandhinagar Hwy (S.G. Highway), near Pakwan II, Bodakdev, Ahmedabad, Gujarat 380015',
     textX: 45,
     phoneY: 52,
     emailY: 38,

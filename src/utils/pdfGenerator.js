@@ -491,11 +491,11 @@ export const generateInvoicePDF = async (invoice, settings) => {
       },
       harvard: {
         company_name: 'HAVARD LEARNING',
-        phone: '+91 7969325899',
-        email: 'support@harvardlearning.com',
+        phone: '+91 8062386660',
+        email: 'support@harvardlearning.in',
         website: 'www.harvardlearning.com',
-        gst_number: '09AAOCP5868J1ZI',
-        address: 'SG Highway, Bodakdev, Ahmedabad, Gujarat - 380054, India'
+        gst_number: '09BRKPH8546N1ZY',
+        address: 'Parshwa Tower 2, 601, Sarkhej - Gandhinagar Hwy (S.G. Highway), near Pakwan II, Bodakdev, Ahmedabad, Gujarat 380015'
       },
       pmi: {
         company_name: 'PMI Services PMIS',
@@ -1270,7 +1270,7 @@ export const generateInvoicePDF = async (invoice, settings) => {
       }
 
       // Right side: GST
-      const customerGst = isIssuingNode ? '09AAHCI9258G1Z3' : (invoice.customers?.gst_number || '09AAOCP5868J1ZI');
+      const customerGst = isIssuingNode ? '09AAHCI9258G1Z3' : (invoice.customers?.gst_number || '09BRKPH8546N1ZY');
       const gstLabel = 'GST: ';
       const gstVal = customerGst;
       const gstLabelW = fontBold.widthOfTextAtSize(gstLabel, custFontSz);
@@ -1583,7 +1583,17 @@ export const generateInvoicePDF = async (invoice, settings) => {
       const footerTxtSz = footerConf.fontSize;
       drawTextHelper(page, footerConf.phone, footerConf.textX, footerConf.phoneY, { font: fontBold, size: footerTxtSz, color: hWhite });
       drawTextHelper(page, footerConf.email, footerConf.textX, footerConf.emailY, { font: fontBold, size: footerTxtSz, color: hWhite });
-      drawTextHelper(page, footerConf.address, footerConf.textX, footerConf.addressY, { font: fontBold, size: footerTxtSz, color: hWhite });
+      
+      let addrFontSz = footerTxtSz;
+      try {
+        const addrW = fontBold.widthOfTextAtSize(footerConf.address, footerTxtSz);
+        if (addrW > 370) {
+          addrFontSz = Math.max(6.2, footerTxtSz * (370 / addrW));
+        }
+      } catch (e) {
+        addrFontSz = 6.8;
+      }
+      drawTextHelper(page, footerConf.address, footerConf.textX, footerConf.addressY, { font: fontBold, size: addrFontSz, color: hWhite });
       
       // Save and return PDF bytes
       const pdfBytes = await pdfDoc.save();

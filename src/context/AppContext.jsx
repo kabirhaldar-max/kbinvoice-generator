@@ -33,6 +33,12 @@ const isCambridgeName = (name) => {
   return n.includes('cambridge') || n.includes('cambridgelearning') || n.includes('cambridgelearningservices') || n === 'cls';
 };
 
+const isHarvardName = (name) => {
+  if (!name) return false;
+  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
+  return n.includes('harvard') || n.includes('havard');
+};
+
 
 const AppContext = createContext();
 
@@ -337,6 +343,8 @@ export const AppProvider = ({ children }) => {
         processedFields.gst_number = '09AAICE4778J1Z0';
       } else if (isCambridgeName(processedFields.company_name)) {
         processedFields.gst_number = '09KLBPS8834N1Z0';
+      } else if (isHarvardName(processedFields.company_name)) {
+        processedFields.gst_number = '09BRKPH8546N1ZY';
       }
       if (useSupabase) {
         // Supabase Database Update
@@ -393,11 +401,11 @@ export const AppProvider = ({ children }) => {
     {
       id: 'hc-harvard',
       company_name: 'Harvard Learning',
-      gst_number: '09AAOCP5868J1ZI',
-      email: 'support@harvardlearning.com',
-      phone: '+91-7969325899',
+      gst_number: '09BRKPH8546N1ZY',
+      email: 'support@harvardlearning.in',
+      phone: '+91 8062386660',
       website: 'www.harvardlearning.com',
-      address: 'SG Highway, Bodakdev, Ahmedabad, Gujarat - 380054, India',
+      address: 'Parshwa Tower 2, 601, Sarkhej - Gandhinagar Hwy (S.G. Highway), near Pakwan II, Bodakdev, Ahmedabad, Gujarat 380015',
       logo_url: '/logo-harvard.png',
       is_default: false,
     },
@@ -493,6 +501,12 @@ export const AppProvider = ({ children }) => {
           if (company.id === 'hc-cambridge' && existing && existing.gst_number !== company.gst_number) {
             updates.gst_number = company.gst_number;
           }
+          if (company.id === 'hc-harvard' && existing) {
+            if (existing.gst_number !== company.gst_number) updates.gst_number = company.gst_number;
+            if (existing.phone !== company.phone) updates.phone = company.phone;
+            if (existing.email !== company.email) updates.email = company.email;
+            if (existing.address !== company.address) updates.address = company.address;
+          }
           if (company.id === 'hc-cambridge' && existing && existing.logo_url !== company.logo_url) {
             updates.logo_url = company.logo_url;
           }
@@ -535,6 +549,8 @@ export const AppProvider = ({ children }) => {
         processedFields.gst_number = '09AAICE4778J1Z0';
       } else if (isCambridgeName(processedFields.company_name)) {
         processedFields.gst_number = '09KLBPS8834N1Z0';
+      } else if (isHarvardName(processedFields.company_name)) {
+        processedFields.gst_number = '09BRKPH8546N1ZY';
       }
       const newProfile = await idbCreateProfile({ ...processedFields, is_default: false });
       setProfiles(prev => [...prev, newProfile]);
@@ -555,6 +571,8 @@ export const AppProvider = ({ children }) => {
         processedFields.gst_number = '09AAICE4778J1Z0';
       } else if (isCambridgeName(processedFields.company_name) || id === 'hc-cambridge') {
         processedFields.gst_number = '09KLBPS8834N1Z0';
+      } else if (isHarvardName(processedFields.company_name) || id === 'hc-harvard') {
+        processedFields.gst_number = '09BRKPH8546N1ZY';
       }
       // If updating the default profile, also sync the main settings
       const target = profiles.find(p => p.id === id);

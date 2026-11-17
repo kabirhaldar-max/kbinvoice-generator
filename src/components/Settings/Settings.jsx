@@ -41,6 +41,12 @@ const isCambridgeName = (name) => {
   return n.includes('cambridge') || n.includes('cambridgelearning') || n.includes('cambridgelearningservices') || n === 'cls';
 };
 
+const isHarvardName = (name) => {
+  if (!name) return false;
+  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
+  return n.includes('harvard') || n.includes('havard');
+};
+
 
 export const Settings = () => {
   const { 
@@ -103,7 +109,9 @@ export const Settings = () => {
         ? '09AAICE4778J1Z0' 
         : isCambridgeName(companyName)
           ? '09KLBPS8834N1Z0'
-          : gstNumber;
+          : isHarvardName(companyName)
+            ? '09BRKPH8546N1ZY'
+            : gstNumber;
     const payload = {
       company_name: companyName,
       gst_number: finalGstNumber,
@@ -368,12 +376,14 @@ export const Settings = () => {
                             ? '09AAICE4778J1Z0' 
                             : isCambridgeName(companyName)
                               ? '09KLBPS8834N1Z0'
-                              : gstNumber
+                              : isHarvardName(companyName)
+                                ? '09BRKPH8546N1ZY'
+                                : gstNumber
                       }
                       onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
-                      disabled={isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName)}
+                      disabled={isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName) || isHarvardName(companyName)}
                       className={`w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-mono ${
-                        (isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName))
+                        (isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName) || isHarvardName(companyName))
                           ? 'bg-slate-100 dark:bg-slate-800/50 cursor-not-allowed opacity-80' 
                           : 'bg-slate-50 dark:bg-slate-800'
                       }`}

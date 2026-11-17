@@ -56,11 +56,11 @@ const CANONICAL_PROFILES = [
   {
     id: 'hc-harvard',
     company_name: 'HAVARD LEARNING',
-    gst_number: '09AAOCP5868J1ZI',
-    email: 'support@harvardlearning.com',
-    phone: '+91 7969325899',
+    gst_number: '09BRKPH8546N1ZY',
+    email: 'support@harvardlearning.in',
+    phone: '+91 8062386660',
     website: 'www.harvardlearning.com',
-    address: 'SG Highway, Bodakdev, Ahmedabad, Gujarat - 380054, India',
+    address: 'Parshwa Tower 2, 601, Sarkhej - Gandhinagar Hwy (S.G. Highway), near Pakwan II, Bodakdev, Ahmedabad, Gujarat 380015',
     logo_url: '/logo-harvard.png',
   },
   {
@@ -1289,7 +1289,7 @@ export const InvoiceDetails = () => {
                   </div>
                   <div className="text-left" style={{ width: '200px' }}>
                     <p className="text-black font-semibold">
-                      <span className="font-extrabold">GST: </span>{resolvedCustomer?.gst_number || '09AAOCP5868J1ZI'}
+                      <span className="font-extrabold">GST: </span>{resolvedCustomer?.gst_number || '09BRKPH8546N1ZY'}
                     </p>
                     <p className="text-black font-semibold mt-1">
                       <span className="font-extrabold">Date: </span>{formatDate(invoice.invoice_date)}
@@ -1515,7 +1515,7 @@ export const InvoiceDetails = () => {
                   <p>
                     <a href={`mailto:${harvardLayout.footer.email}`} className="hover:underline">{harvardLayout.footer.email}</a>
                   </p>
-                  <p>{harvardLayout.footer.address}</p>
+                  <p className="max-w-[370px] text-[7.5px] leading-tight" title={harvardLayout.footer.address}>{harvardLayout.footer.address}</p>
                 </div>
               </div>
             </>
