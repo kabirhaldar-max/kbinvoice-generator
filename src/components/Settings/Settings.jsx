@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
+import { getCanonicalCompanyGst, isKnownCompanyGst } from '../../utils/companyGst';
 import { 
   Building2, 
   Mail, 
@@ -17,36 +18,6 @@ import {
   Star,
   Check
 } from 'lucide-react';
-
-const isIsNodeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase();
-  return n.includes('isuccessnode') || 
-         n.includes('isucessnode') || 
-         n.includes('successnode') || 
-         n.includes('sucessnode') ||
-         n.includes('i-successnode') || 
-         n.includes('i-sucessnode');
-};
-
-const isEliteName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('elitetoolistic') || n.includes('elitetool');
-};
-
-const isCambridgeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('cambridge') || n.includes('cambridgelearning') || n.includes('cambridgelearningservices') || n === 'cls';
-};
-
-const isHarvardName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('harvard') || n.includes('havard');
-};
-
 
 export const Settings = () => {
   const { 
@@ -103,15 +74,7 @@ export const Settings = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const finalGstNumber = isIsNodeName(companyName) 
-      ? '09AAHCI9258G1Z3' 
-      : isEliteName(companyName) 
-        ? '09AAICE4778J1Z0' 
-        : isCambridgeName(companyName)
-          ? '09KLBPS8834N1Z0'
-          : isHarvardName(companyName)
-            ? '09BRKPH8546N1ZY'
-            : gstNumber;
+    const finalGstNumber = getCanonicalCompanyGst(companyName) || gstNumber;
     const payload = {
       company_name: companyName,
       gst_number: finalGstNumber,
@@ -352,7 +315,16 @@ export const Settings = () => {
                       required
                       placeholder="e.g. Acme Tech Solutions"
                       value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
+                      onChange={(e) => {
+                        const nextName = e.target.value;
+                        setCompanyName(nextName);
+                        const canonicalGst = getCanonicalCompanyGst(nextName);
+                        if (canonicalGst) {
+                          setGstNumber(canonicalGst);
+                        } else if (isKnownCompanyGst(gstNumber)) {
+                          setGstNumber('');
+                        }
+                      }}
                       className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-medium"
                     />
                   </div>
@@ -366,28 +338,23 @@ export const Settings = () => {
                     <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
                       <CreditCard className="w-4 h-4" />
                     </span>
-                    <input
-                      type="text"
-                      placeholder="e.g. 27AADCA1123B1Z2"
-                      value={
-                        isIsNodeName(companyName) 
-                          ? '09AAHCI9258G1Z3' 
-                          : isEliteName(companyName) 
-                            ? '09AAICE4778J1Z0' 
-                            : isCambridgeName(companyName)
-                              ? '09KLBPS8834N1Z0'
-                              : isHarvardName(companyName)
-                                ? '09BRKPH8546N1ZY'
-                                : gstNumber
-                      }
-                      onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
-                      disabled={isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName) || isHarvardName(companyName)}
-                      className={`w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-mono ${
-                        (isIsNodeName(companyName) || isEliteName(companyName) || isCambridgeName(companyName) || isHarvardName(companyName))
-                          ? 'bg-slate-100 dark:bg-slate-800/50 cursor-not-allowed opacity-80' 
-                          : 'bg-slate-50 dark:bg-slate-800'
-                      }`}
-                    />
+                    {(() => {
+                      const lockedCanonicalGst = getCanonicalCompanyGst(companyName);
+                      return (
+                        <input
+                          type="text"
+                          placeholder="e.g. 27AADCA1123B1Z2"
+                          value={lockedCanonicalGst || gstNumber}
+                          onChange={(e) => setGstNumber(e.target.value.toUpperCase())}
+                          disabled={!!lockedCanonicalGst}
+                          className={`w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-mono ${
+                            lockedCanonicalGst
+                              ? 'bg-slate-100 dark:bg-slate-800/50 cursor-not-allowed opacity-80' 
+                              : 'bg-slate-50 dark:bg-slate-800'
+                          }`}
+                        />
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

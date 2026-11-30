@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { getCanonicalCompanyGst, isIsNodeName, isKnownCompanyGst } from '../../utils/companyGst';
 import { generateInvoicePDF } from '../../utils/pdfGenerator';
 import { eliteLayout } from '../../utils/eliteLayoutConfig';
 import { harvardLayout } from '../../../shared/harvardInvoiceLayout.ts';
@@ -84,17 +85,6 @@ const CANONICAL_PROFILES = [
     logo_url: '/logo-princeton.png',
   },
 ];
-
-const isIsNodeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase();
-  return n.includes('isuccessnode') || 
-         n.includes('isucessnode') || 
-         n.includes('successnode') || 
-         n.includes('sucessnode') ||
-         n.includes('i-successnode') || 
-         n.includes('i-sucessnode');
-};
 
 const renderItemDescription = (item, isElite = false) => {
   let displayDesc = item.description || '';
@@ -587,11 +577,11 @@ export const InvoiceDetails = () => {
     },
     harvard: {
       company_name: 'HAVARD LEARNING',
-      phone: '+91 7969325899',
-      email: 'support@harvardlearning.com',
+      phone: '+91 8062386660',
+      email: 'support@harvardlearning.in',
       website: 'www.harvardlearning.com',
-      gst_number: '09AAOCP5868J1ZI',
-      address: 'SG Highway, Bodakdev, Ahmedabad, Gujarat - 380054, India',
+      gst_number: '09BRKPH8546N1ZY',
+      address: 'Parshwa Tower 2, 601, Sarkhej - Gandhinagar Hwy (S.G. Highway), near Pakwan II, Bodakdev, Ahmedabad, Gujarat 380015',
       primary: '#77151D',
       secondary: '#081E42',
       dark: '#102744',
@@ -662,9 +652,7 @@ export const InvoiceDetails = () => {
   const companyPhone = activeTheme.phone;
   const companyEmail = activeTheme.email;
   const companyWebsite = activeTheme.website;
-  const companyGst = (themeKey === 'elite' || companyName.includes('elite'))
-    ? '09AAICE4778J1Z0'
-    : (activeTheme.gst_number || activeCompany?.gst_number || '');
+  const companyGst = getCanonicalCompanyGst(activeCompany) || activeTheme.gst_number || '';
   const companyAddress = activeTheme.address || activeCompany?.address || '';
   const logoUrlToRender = localLogoPath || activeCompany?.logo_url;
 
@@ -1289,7 +1277,10 @@ export const InvoiceDetails = () => {
                   </div>
                   <div className="text-left" style={{ width: '200px' }}>
                     <p className="text-black font-semibold">
-                      <span className="font-extrabold">GST: </span>{resolvedCustomer?.gst_number || '09BRKPH8546N1ZY'}
+                      <span className="font-extrabold">GST: </span>
+                      {(resolvedCustomer?.gst_number && !isKnownCompanyGst(resolvedCustomer.gst_number, combinedProfiles))
+                        ? resolvedCustomer.gst_number
+                        : (companyGst || '09BRKPH8546N1ZY')}
                     </p>
                     <p className="text-black font-semibold mt-1">
                       <span className="font-extrabold">Date: </span>{formatDate(invoice.invoice_date)}

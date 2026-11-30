@@ -21,6 +21,7 @@ import {
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { formatCurrency, formatDate } from './helpers.js';
+import { getCanonicalCompanyGst, isIsNodeName, isKnownCompanyGst } from './companyGst.js';
 import { PMI_FOOTER_CONFIG } from './pmiFooterConfig.js';
 import { harvardLayout } from '../../shared/harvardInvoiceLayout.ts';
 import { princetonLayout } from './princetonLayoutConfig.js';
@@ -59,17 +60,6 @@ const addLinkToPdf = (pdfDoc, page, x, y, width, height, url) => {
   } else {
     page.node.set(PDFName.of('Annots'), context.obj([linkAnnotation]));
   }
-};
-
-const isIsNodeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase();
-  return n.includes('isuccessnode') || 
-         n.includes('isucessnode') || 
-         n.includes('successnode') || 
-         n.includes('sucessnode') ||
-         n.includes('i-successnode') || 
-         n.includes('i-sucessnode');
 };
 
 // Helper to draw text easily with custom color, alignment, and wrapping
@@ -534,8 +524,7 @@ export const generateInvoicePDF = async (invoice, settings) => {
     const companyPhone = brandOverride.phone || activeCompany?.phone || '';
     const companyEmail = brandOverride.email || activeCompany?.email || '';
     const companyWebsite = brandOverride.website || activeCompany?.website || '';
-    const isElite = themeKey === 'elite' || (companyNameText && companyNameText.toLowerCase().includes('elite'));
-    const companyGst = isElite ? '09AAICE4778J1Z0' : (brandOverride.gst_number || activeCompany?.gst_number || '');
+    const companyGst = getCanonicalCompanyGst(activeCompany) || brandOverride.gst_number || '';
     const isIssuingNode = isIsNodeName(companyNameText);
     const companyAddress = brandOverride.address || activeCompany?.address || '';
     const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
@@ -1270,7 +1259,10 @@ export const generateInvoicePDF = async (invoice, settings) => {
       }
 
       // Right side: GST
-      const customerGst = isIssuingNode ? '09AAHCI9258G1Z3' : (invoice.customers?.gst_number || '09BRKPH8546N1ZY');
+      const rawHarvardCustGst = (invoice.customers?.gst_number || '').trim();
+      const customerGst = (rawHarvardCustGst && !isKnownCompanyGst(rawHarvardCustGst))
+        ? rawHarvardCustGst
+        : (companyGst || '09BRKPH8546N1ZY');
       const gstLabel = 'GST: ';
       const gstVal = customerGst;
       const gstLabelW = fontBold.widthOfTextAtSize(gstLabel, custFontSz);

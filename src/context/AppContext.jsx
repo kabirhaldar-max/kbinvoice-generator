@@ -9,36 +9,7 @@ import {
   setDefaultProfile as idbSetDefaultProfile,
 } from '../utils/db';
 import { ConfirmDialog } from '../components/Shared/ConfirmDialog';
-
-const isIsNodeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase();
-  return n.includes('isuccessnode') || 
-         n.includes('isucessnode') || 
-         n.includes('successnode') || 
-         n.includes('sucessnode') ||
-         n.includes('i-successnode') || 
-         n.includes('i-sucessnode');
-};
-
-const isEliteName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('elitetoolistic') || n.includes('elitetool');
-};
-
-const isCambridgeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('cambridge') || n.includes('cambridgelearning') || n.includes('cambridgelearningservices') || n === 'cls';
-};
-
-const isHarvardName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase().replace(/[\s\-_]/g, '');
-  return n.includes('harvard') || n.includes('havard');
-};
-
+import { getCanonicalCompanyGst } from '../utils/companyGst';
 
 const AppContext = createContext();
 
@@ -337,14 +308,9 @@ export const AppProvider = ({ children }) => {
     setLoadingStates(prev => ({ ...prev, settings: true }));
     try {
       const processedFields = { ...updatedFields };
-      if (isIsNodeName(processedFields.company_name)) {
-        processedFields.gst_number = '09AAHCI9258G1Z3';
-      } else if (isEliteName(processedFields.company_name)) {
-        processedFields.gst_number = '09AAICE4778J1Z0';
-      } else if (isCambridgeName(processedFields.company_name)) {
-        processedFields.gst_number = '09KLBPS8834N1Z0';
-      } else if (isHarvardName(processedFields.company_name)) {
-        processedFields.gst_number = '09BRKPH8546N1ZY';
+      const canonicalGst = getCanonicalCompanyGst(processedFields.company_name);
+      if (canonicalGst) {
+        processedFields.gst_number = canonicalGst;
       }
       if (useSupabase) {
         // Supabase Database Update
@@ -543,14 +509,9 @@ export const AppProvider = ({ children }) => {
   const addProfile = async (profileFields) => {
     try {
       const processedFields = { ...profileFields };
-      if (isIsNodeName(processedFields.company_name)) {
-        processedFields.gst_number = '09AAHCI9258G1Z3';
-      } else if (isEliteName(processedFields.company_name)) {
-        processedFields.gst_number = '09AAICE4778J1Z0';
-      } else if (isCambridgeName(processedFields.company_name)) {
-        processedFields.gst_number = '09KLBPS8834N1Z0';
-      } else if (isHarvardName(processedFields.company_name)) {
-        processedFields.gst_number = '09BRKPH8546N1ZY';
+      const canonicalGst = getCanonicalCompanyGst(processedFields.company_name);
+      if (canonicalGst) {
+        processedFields.gst_number = canonicalGst;
       }
       const newProfile = await idbCreateProfile({ ...processedFields, is_default: false });
       setProfiles(prev => [...prev, newProfile]);
@@ -565,14 +526,9 @@ export const AppProvider = ({ children }) => {
   const updateProfile = async (id, updatedFields) => {
     try {
       const processedFields = { ...updatedFields };
-      if (isIsNodeName(processedFields.company_name)) {
-        processedFields.gst_number = '09AAHCI9258G1Z3';
-      } else if (isEliteName(processedFields.company_name) || id === 'hc-elite') {
-        processedFields.gst_number = '09AAICE4778J1Z0';
-      } else if (isCambridgeName(processedFields.company_name) || id === 'hc-cambridge') {
-        processedFields.gst_number = '09KLBPS8834N1Z0';
-      } else if (isHarvardName(processedFields.company_name) || id === 'hc-harvard') {
-        processedFields.gst_number = '09BRKPH8546N1ZY';
+      const canonicalGst = getCanonicalCompanyGst({ id, company_name: processedFields.company_name });
+      if (canonicalGst) {
+        processedFields.gst_number = canonicalGst;
       }
       // If updating the default profile, also sync the main settings
       const target = profiles.find(p => p.id === id);

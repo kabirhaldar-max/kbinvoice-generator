@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { generateNextInvoiceNumber } from '../../utils/helpers';
+import { getCanonicalCompanyGst, isKnownCompanyGst } from '../../utils/companyGst';
 import CustomSelect from '../Shared/CustomSelect';
 import confetti from 'canvas-confetti';
 import {
@@ -27,17 +28,6 @@ const parseAmount = (val) => {
   const cleaned = str.replace(/[^0-9.]/g, ''); // Keep only numbers and decimal point
   const parsed = parseFloat(cleaned);
   return isNaN(parsed) ? 0 : parsed;
-};
-
-const isIsNodeName = (name) => {
-  if (!name) return false;
-  const n = name.toLowerCase();
-  return n.includes('isuccessnode') ||
-    n.includes('isucessnode') ||
-    n.includes('successnode') ||
-    n.includes('sucessnode') ||
-    n.includes('i-successnode') ||
-    n.includes('i-sucessnode');
 };
 
 export const InvoiceForm = () => {
@@ -77,7 +67,7 @@ export const InvoiceForm = () => {
   const [totalAmount, setTotalAmount] = useState(0);
 
   const activeProfile = profiles.find(p => p.id === selectedProfileId) || (isEditMode && invoices.find(inv => inv.id === id)?.invoice_profile) || settings;
-  const isIssuingNode = activeProfile && isIsNodeName(activeProfile.company_name);
+  const activeProfileGst = getCanonicalCompanyGst(activeProfile);
 
   useEffect(() => {
     if (isEditMode) {
@@ -91,7 +81,6 @@ export const InvoiceForm = () => {
           setNewCustName(cust.name || '');
           setNewCustEmail(cust.email || '');
           setNewCustPhone(cust.phone || '');
-          setNewCustGst(cust.gst_number || '');
           setNewCustAddress(cust.address || '');
         }
         setStatus(source.status);
@@ -100,23 +89,32 @@ export const InvoiceForm = () => {
         const savedTaxType = source.invoice_profile?.tax_type || 'SGST';
         setGlobalTaxType(savedTaxType);
 
+        let resolvedInitProfile;
         if (source.invoice_profile) {
           const matchedProfile = profiles.find(p => p.company_name === source.invoice_profile.company_name || p.gst_number === source.invoice_profile.gst_number);
           if (matchedProfile) {
             setSelectedProfileId(matchedProfile.id);
+            resolvedInitProfile = matchedProfile;
           } else {
             setSelectedProfileId('custom-invoice-profile');
+            resolvedInitProfile = source.invoice_profile;
           }
           setDiscountType(source.invoice_profile.discount_type || 'percentage');
           setDiscountValue((source.invoice_profile.discount_value || 0).toString());
           setPendingAmount((source.invoice_profile.pending_amount || (source.total_amount - source.paid_amount) || 0).toString());
         } else {
-          const defaultProf = profiles.find(p => p.is_default);
-          setSelectedProfileId(defaultProf?.id || (profiles[0]?.id || 'default-profile'));
+          const defaultProf = profiles.find(p => p.is_default) || profiles[0];
+          setSelectedProfileId(defaultProf?.id || 'default-profile');
+          resolvedInitProfile = defaultProf || settings;
           setDiscountType('percentage');
           setDiscountValue('0');
           setPendingAmount((source.total_amount - source.paid_amount || 0).toString());
         }
+
+        const initProfileGst = getCanonicalCompanyGst(resolvedInitProfile);
+        const rawCustGst = (cust?.gst_number || '').trim().toUpperCase();
+        const shouldUseProfileGst = !rawCustGst || (isKnownCompanyGst(rawCustGst, profiles) && initProfileGst && rawCustGst !== initProfileGst);
+        setNewCustGst(shouldUseProfileGst ? initProfileGst : rawCustGst);
 
         const hydItems = source.invoice_items.map(item => {
           const uPrice = parseFloat(item.unit_price) || 0;
@@ -167,20 +165,41 @@ export const InvoiceForm = () => {
       }
     } else {
       setInvoiceNumber('');
-      const defaultProf = profiles.find(p => p.is_default);
-      setSelectedProfileId(defaultProf?.id || (profiles[0]?.id || 'default-profile'));
+      const defaultProf = profiles.find(p => p.is_default) || profiles[0];
+      const defaultProfId = defaultProf?.id || 'default-profile';
+      setSelectedProfileId(prevId => {
+        const keepExisting = prevId && prevId !== 'default-profile' && profiles.some(p => p.id === prevId);
+        const resolvedId = keepExisting ? prevId : defaultProfId;
+        const resolvedProf = profiles.find(p => p.id === resolvedId) || defaultProf || settings;
+        const resolvedGst = getCanonicalCompanyGst(resolvedProf);
+        setNewCustGst(prevGst => {
+          const trimmed = (prevGst || '').trim().toUpperCase();
+          if (!trimmed || isKnownCompanyGst(trimmed, profiles)) {
+            return resolvedGst;
+          }
+          return prevGst;
+        });
+        return resolvedId;
+      });
       setDiscountType('percentage');
       setDiscountValue('0');
       setPendingAmount('0');
       setGlobalTaxType('SGST');
     }
-  }, [id, invoices, isEditMode, profiles, customers]);
+  }, [id, invoices, isEditMode, profiles, customers, settings]);
 
-  useEffect(() => {
-    if (isIssuingNode) {
-      setNewCustGst('09AAHCI9258G1Z3');
-    }
-  }, [isIssuingNode, selectedProfileId]);
+  const handleProfileSelect = (newProfileId) => {
+    setSelectedProfileId(newProfileId);
+    const nextProfile = profiles.find(p => p.id === newProfileId) || (newProfileId === 'custom-invoice-profile' ? invoices.find(inv => inv.id === id)?.invoice_profile : null);
+    const nextGst = getCanonicalCompanyGst(nextProfile);
+    setNewCustGst(prev => {
+      const trimmed = (prev || '').trim().toUpperCase();
+      if (!trimmed || isKnownCompanyGst(trimmed, profiles)) {
+        return nextGst;
+      }
+      return prev;
+    });
+  };
 
   // Click outside to close description preset dropdown
   useEffect(() => {
@@ -300,7 +319,7 @@ export const InvoiceForm = () => {
           name: newCustName.trim(),
           email: newCustEmail.trim(),
           phone: newCustPhone.trim(),
-          gst_number: isIssuingNode ? '09AAHCI9258G1Z3' : newCustGst.trim(),
+          gst_number: newCustGst.trim(),
           address: newCustAddress.trim()
         });
         if (newCust && newCust.id) {
@@ -318,7 +337,7 @@ export const InvoiceForm = () => {
           name: newCustName.trim(),
           email: newCustEmail.trim(),
           phone: newCustPhone.trim(),
-          gst_number: isIssuingNode ? '09AAHCI9258G1Z3' : newCustGst.trim(),
+          gst_number: newCustGst.trim(),
           address: newCustAddress.trim()
         });
       } catch (err) {
@@ -337,19 +356,7 @@ export const InvoiceForm = () => {
       status
     };
 
-    const isEliteProfile = activeProfile && (
-      activeProfile.id === 'hc-elite' ||
-      (activeProfile.company_name && activeProfile.company_name.toLowerCase().includes('elite'))
-    );
-    const isCambridgeProfile = activeProfile && (
-      activeProfile.id === 'hc-cambridge' ||
-      (activeProfile.company_name && activeProfile.company_name.toLowerCase().includes('cambridge'))
-    );
-    const profileGst = isEliteProfile
-      ? '09AAICE4778J1Z0'
-      : isCambridgeProfile
-        ? '09KLBPS8834N1Z0'
-        : (activeProfile?.gst_number || '');
+    const profileGst = activeProfileGst;
 
     const metadataItem = {
       program_name: '__profile_metadata__',
@@ -443,7 +450,7 @@ export const InvoiceForm = () => {
                 <CustomSelect
                   required
                   value={selectedProfileId}
-                  onChange={setSelectedProfileId}
+                  onChange={handleProfileSelect}
                   options={[
                     ...profiles.map(p => ({
                       value: p.id,
@@ -475,7 +482,7 @@ export const InvoiceForm = () => {
                       <div className="min-w-0 flex-grow">
                         <p className="font-semibold text-xs text-slate-850 dark:text-white truncate">{activeProfile.company_name}</p>
                         <p className="text-[10px] text-slate-450 dark:text-slate-500 font-mono truncate">
-                          GST: {activeProfile.gst_number || 'N/A'} • {activeProfile.email || 'No Email'}
+                          GST: {activeProfileGst || activeProfile.gst_number || 'N/A'} • {activeProfile.email || 'No Email'}
                         </p>
                         <p className="text-[10px] text-slate-450 dark:text-slate-500 truncate leading-tight mt-0.5">
                           {activeProfile.address || 'No Address'}
@@ -571,19 +578,27 @@ export const InvoiceForm = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-450 uppercase tracking-wide mb-1.5">
-                  GST Number (GSTIN)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-450 uppercase tracking-wide">
+                    GST Number (GSTIN)
+                  </label>
+                  {activeProfileGst && newCustGst.trim().toUpperCase() !== activeProfileGst && (
+                    <button
+                      type="button"
+                      onClick={() => setNewCustGst(activeProfileGst)}
+                      className="text-[10px] font-bold text-primary-600 dark:text-primary-400 hover:underline cursor-pointer"
+                      title={`Reset to ${activeProfile?.company_name || 'selected profile'} GSTIN`}
+                    >
+                      Use Company GST
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
-                  placeholder="e.g. 27AAAAA1111A1Z1"
-                  value={isIssuingNode ? '09AAHCI9258G1Z3' : newCustGst}
+                  placeholder={activeProfileGst || 'e.g. 27AAAAA1111A1Z1'}
+                  value={newCustGst}
                   onChange={(e) => setNewCustGst(e.target.value.toUpperCase())}
-                  disabled={isIssuingNode}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-mono ${isIssuingNode
-                    ? 'bg-slate-100 dark:bg-slate-800/50 cursor-not-allowed opacity-80'
-                    : 'bg-slate-50 dark:bg-slate-800'
-                    }`}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all text-sm font-mono"
                 />
               </div>
             </div>
