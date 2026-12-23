@@ -88,3 +88,61 @@ export const exportToCSV = (data, headers, filename = 'export.csv') => {
   link.click();
   document.body.removeChild(link);
 };
+
+const INVOICE_METADATA_KEYS = [
+  'discount_type',
+  'discount_value',
+  'discount_amount',
+  'pending_amount',
+  'tax_type'
+];
+
+/**
+ * Merge a selected company profile onto an invoice's existing profile while
+ * preserving invoice-level billing metadata (discounts, pending amount, tax type).
+ */
+export const mergeProfileWithInvoiceMetadata = (companyProfile, invoiceProfile) => {
+  const merged = { ...(invoiceProfile || {}), ...(companyProfile || {}) };
+  INVOICE_METADATA_KEYS.forEach((key) => {
+    if (invoiceProfile && invoiceProfile[key] !== undefined) {
+      merged[key] = invoiceProfile[key];
+    }
+  });
+  return merged;
+};
+
+/**
+ * Resolve pre-discount total, discount amount, paid amount, and balance due
+ * consistently for previews and PDFs, recovering discount from total_amount
+ * if profile metadata was previously stripped.
+ */
+export const resolveInvoiceFinancials = (invoice) => {
+  const subtotal = parseFloat(invoice?.subtotal) || 0;
+  const gstAmount = parseFloat(invoice?.gst_amount) || 0;
+  const preDiscountTotal = subtotal + gstAmount;
+
+  const metaDiscount = parseFloat(invoice?.invoice_profile?.discount_amount) || 0;
+  let discountAmount = metaDiscount;
+
+  if (discountAmount <= 0 && invoice?.total_amount !== undefined && invoice?.total_amount !== null) {
+    const storedTotal = parseFloat(invoice.total_amount) || 0;
+    const inferredDiscount = preDiscountTotal - storedTotal;
+    // Only infer a discount beyond normal per-item 2-decimal GST rounding jitter
+    if (inferredDiscount > 1) {
+      discountAmount = Math.round(inferredDiscount * 100) / 100;
+    }
+  }
+
+  const rawPaid = parseFloat(invoice?.paid_amount) || 0;
+  const displayPaidAmount = (discountAmount > 0 && Math.abs(rawPaid - preDiscountTotal) < 0.05)
+    ? rawPaid - discountAmount
+    : rawPaid;
+  const balanceDue = Math.max(0, preDiscountTotal - discountAmount - displayPaidAmount);
+
+  return {
+    preDiscountTotal,
+    discountAmount,
+    displayPaidAmount,
+    balanceDue
+  };
+};

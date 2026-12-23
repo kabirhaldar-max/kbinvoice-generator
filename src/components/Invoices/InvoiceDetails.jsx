@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, mergeProfileWithInvoiceMetadata, resolveInvoiceFinancials } from '../../utils/helpers';
 import { getCanonicalCompanyGst, isIsNodeName, isKnownCompanyGst } from '../../utils/companyGst';
 import { generateInvoicePDF } from '../../utils/pdfGenerator';
 import { eliteLayout } from '../../utils/eliteLayoutConfig';
@@ -234,12 +234,16 @@ export const InvoiceDetails = () => {
         return `* ${item.program_name}\n  Qty: ${item.quantity} | Price: ${formatCurrency(item.unit_price)} (+18% GST)\n  Total: ${formatCurrency(item.total_amount)}`;
       }).join('\n\n') || '';
 
-      const discountAmount = parseFloat(found.invoice_profile?.discount_amount) || 0;
-      const preDiscountTotal = (parseFloat(found.subtotal) || 0) + (parseFloat(found.gst_amount) || 0);
-      const displayPaidAmount = (discountAmount > 0 && Math.abs(found.paid_amount - preDiscountTotal) < 0.05)
-        ? found.paid_amount - discountAmount
-        : found.paid_amount;
-      const netBalance = Math.max(0, preDiscountTotal - discountAmount - displayPaidAmount);
+      const {
+        discountAmount,
+        preDiscountTotal,
+        displayPaidAmount,
+        balanceDue: netBalance
+      } = resolveInvoiceFinancials(found);
+
+      const discountLine = discountAmount > 0
+        ? `  Discount     : -${formatCurrency(discountAmount)}\n`
+        : '';
 
       const formattedMessage = 
 `Dear ${found.customers?.name || 'Client'},\n\n` +
@@ -267,6 +271,7 @@ export const InvoiceDetails = () => {
 `SUMMARY:\n` +
 `  Subtotal     : ${formatCurrency(found.subtotal)}\n` +
 `  Tax (18% GST): ${formatCurrency(found.gst_amount)}\n` +
+`${discountLine}` +
 `  Total Amount : ${formatCurrency(preDiscountTotal - discountAmount)}\n` +
 `  Paid Amount  : ${formatCurrency(displayPaidAmount)}\n` +
 `  Balance Due  : ${formatCurrency(netBalance)}\n` +
@@ -398,14 +403,20 @@ export const InvoiceDetails = () => {
                    combinedProfiles.find(p => p.company_name === newProfileId);
     if (!chosen) return;
 
+    const { discountAmount: resolvedDiscount } = resolveInvoiceFinancials(invoice);
+    const mergedProfile = mergeProfileWithInvoiceMetadata(chosen, invoice.invoice_profile);
+    if (mergedProfile.discount_amount === undefined && resolvedDiscount > 0) {
+      mergedProfile.discount_amount = resolvedDiscount;
+    }
+
     setSelectedProfile(chosen);
     setInvoice(prev => ({
       ...prev,
-      invoice_profile: chosen
+      invoice_profile: mergedProfile
     }));
     setSubject(`Tax Invoice ${invoice.invoice_number} from ${chosen.company_name}`);
 
-    // Silently persist to localStorage for continuous state
+    // Silently persist to localStorage for continuous state while preserving billing metadata
     try {
       const raw = localStorage.getItem('invoisify_invoices');
       if (raw) {
@@ -417,7 +428,7 @@ export const InvoiceDetails = () => {
               ...inv,
               invoice_items: [
                 ...nonProfileItems,
-                { program_name: '__profile_metadata__', description: JSON.stringify(chosen), quantity: 1, unit_price: 0, total_amount: 0 }
+                { program_name: '__profile_metadata__', description: JSON.stringify(mergedProfile), quantity: 1, unit_price: 0, total_amount: 0 }
               ]
             };
           }
@@ -437,7 +448,11 @@ export const InvoiceDetails = () => {
       showToast('Generating PDF Document...', 'info');
       // Resolve customer with fallback so PDF always has the name
       const resolvedCust = (customers || []).find(c => c.id === invoice.customer_id) || invoice.customers || null;
-      const pdfBytes = await generateInvoicePDF({ ...invoice, invoice_profile: activeCompany, customers: resolvedCust }, activeCompany);
+      const effectiveProfile = mergeProfileWithInvoiceMetadata(activeCompany, invoice.invoice_profile);
+      const pdfBytes = await generateInvoicePDF(
+        { ...invoice, invoice_profile: effectiveProfile, customers: resolvedCust },
+        effectiveProfile
+      );
       
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
@@ -512,12 +527,12 @@ export const InvoiceDetails = () => {
     }
   };
 
-  const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-  const preDiscountTotal = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-  const displayPaidAmount = (discountAmount > 0 && Math.abs(invoice.paid_amount - preDiscountTotal) < 0.05)
-    ? invoice.paid_amount - discountAmount
-    : invoice.paid_amount;
-  const netBalance = Math.max(0, preDiscountTotal - discountAmount - displayPaidAmount);
+  const {
+    discountAmount,
+    preDiscountTotal,
+    displayPaidAmount,
+    balanceDue: netBalance
+  } = resolveInvoiceFinancials(invoice);
 
   const formatNumber = (num) => {
     return new Intl.NumberFormat('en-IN', {
@@ -1084,12 +1099,9 @@ export const InvoiceDetails = () => {
 
                   {/* SUMMARY BOX */}
                   {(() => {
-                    const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-                    const preDiscTotal   = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-                    const paidAmt        = (discountAmount > 0 && Math.abs((invoice.paid_amount || 0) - preDiscTotal) < 0.05)
-                      ? (invoice.paid_amount || 0) - discountAmount
-                      : (invoice.paid_amount || 0);
-                    const dueAmt         = Math.max(0, preDiscTotal - discountAmount - paidAmt);
+                    const preDiscTotal   = preDiscountTotal;
+                    const paidAmt        = displayPaidAmount;
+                    const dueAmt         = netBalance;
                     const pmiFmt = (num, isSubTotal = false) => {
                       const val = parseFloat(num) || 0;
                       if (isSubTotal) {
@@ -1664,12 +1676,9 @@ export const InvoiceDetails = () => {
 
                   {/* Summary & Stamp Section */}
                   {(() => {
-                    const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-                    const preDiscTotal   = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-                    const paidAmt        = (discountAmount > 0 && Math.abs((invoice.paid_amount || 0) - preDiscTotal) < 0.05)
-                      ? (invoice.paid_amount || 0) - discountAmount
-                      : (invoice.paid_amount || 0);
-                    const dueAmt         = Math.max(0, preDiscTotal - discountAmount - paidAmt);
+                    const preDiscTotal   = preDiscountTotal;
+                    const paidAmt        = displayPaidAmount;
+                    const dueAmt         = netBalance;
                     const cFmt = (num) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(parseFloat(num) || 0);
 
                     return (
@@ -1861,12 +1870,10 @@ export const InvoiceDetails = () => {
                 // ── PRINCETON PROFESSIONALS — PIXEL-PERFECT PREVIEW ──
                 (() => {
                   const pFmt = (num) => `₹${formatNumber(num)}`;
-                  const pDisc = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-                  const pPreDiscTotal = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-                  const pPaid = (pDisc > 0 && Math.abs(invoice.paid_amount - pPreDiscTotal) < 0.05)
-                    ? invoice.paid_amount - pDisc
-                    : (invoice.paid_amount || 0);
-                  const pDue = Math.max(0, pPreDiscTotal - pDisc - pPaid);
+                  const pDisc = discountAmount;
+                  const pPreDiscTotal = preDiscountTotal;
+                  const pPaid = displayPaidAmount;
+                  const pDue = netBalance;
                   const pl = princetonLayout;
                   const tableW = pl.page.width - pl.marginX * 2; // 505.276px
                   const [cw0, cw1, cw2, cw3] = pl.table.colWidths; // ITEM | Unit Price | GST (18%) | AMOUNT
@@ -2335,10 +2342,10 @@ export const InvoiceDetails = () => {
                           <span>Tax (18%)</span>
                           <span className="font-mono">{formatCurrency(invoice.gst_amount)}</span>
                         </div>
-                        {parseFloat(invoice.invoice_profile?.discount_amount) > 0 && (
+                        {discountAmount > 0 && (
                           <div className="flex justify-between text-rose-600">
                             <span>Discount {invoice.invoice_profile?.discount_type === 'percentage' && `(${invoice.invoice_profile?.discount_value}%)`}</span>
-                            <span className="font-mono">-{formatCurrency(invoice.invoice_profile?.discount_amount)}</span>
+                            <span className="font-mono">-{formatCurrency(discountAmount)}</span>
                           </div>
                         )}
                         <div className="flex justify-between pt-2 border-t border-slate-100 text-sm font-bold" style={{ color: activeTheme.primary }}>
@@ -2554,10 +2561,10 @@ export const InvoiceDetails = () => {
                   <span>Tax (18%)</span>
                   <span className="font-mono">{formatCurrency(invoice.gst_amount)}</span>
                 </div>
-                {parseFloat(invoice.invoice_profile?.discount_amount) > 0 && (
+                {discountAmount > 0 && (
                   <div className="flex justify-between text-rose-600">
                     <span>Discount {invoice.invoice_profile?.discount_type === 'percentage' && `(${invoice.invoice_profile?.discount_value}%)`}</span>
-                    <span className="font-mono">-{formatCurrency(invoice.invoice_profile?.discount_amount)}</span>
+                    <span className="font-mono">-{formatCurrency(discountAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between pt-2 border-t border-slate-100 text-sm font-bold text-primary-600">
@@ -2566,7 +2573,7 @@ export const InvoiceDetails = () => {
                 </div>
                 <div className="flex justify-between text-xs font-bold text-emerald-600">
                   <span>Paid</span>
-                  <span className="font-mono">{formatCurrency(invoice.paid_amount)}</span>
+                  <span className="font-mono">{formatCurrency(displayPaidAmount)}</span>
                 </div>
                 {netBalance > 0 && (
                   <div className="flex justify-between text-xs font-bold text-amber-600 pt-1 border-t border-dashed border-slate-100 mt-1">

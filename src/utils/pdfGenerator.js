@@ -20,7 +20,7 @@ import {
   degrees
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { formatCurrency, formatDate } from './helpers.js';
+import { formatCurrency, formatDate, resolveInvoiceFinancials } from './helpers.js';
 import { getCanonicalCompanyGst, isIsNodeName, isKnownCompanyGst } from './companyGst.js';
 import { PMI_FOOTER_CONFIG } from './pmiFooterConfig.js';
 import { harvardLayout } from '../../shared/harvardInvoiceLayout.ts';
@@ -527,12 +527,12 @@ export const generateInvoicePDF = async (invoice, settings) => {
     const companyGst = getCanonicalCompanyGst(activeCompany) || brandOverride.gst_number || '';
     const isIssuingNode = isIsNodeName(companyNameText);
     const companyAddress = brandOverride.address || activeCompany?.address || '';
-    const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-    const preDiscountTotal = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-    const displayPaidAmount = (discountAmount > 0 && Math.abs(invoice.paid_amount - preDiscountTotal) < 0.05)
-      ? invoice.paid_amount - discountAmount
-      : invoice.paid_amount;
-    const balanceDue = Math.max(0, preDiscountTotal - discountAmount - displayPaidAmount);
+    const {
+      preDiscountTotal,
+      discountAmount,
+      displayPaidAmount,
+      balanceDue
+    } = resolveInvoiceFinancials(invoice);
 
     // Status Badge colors
     const status = (invoice.status || 'pending').toLowerCase();
@@ -1009,12 +1009,9 @@ export const generateInvoicePDF = async (invoice, settings) => {
       });
 
       // ── SUMMARY BOXES (Right side) ────────────────────────────
-      const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-      const preDiscTotal   = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-      const paidAmt        = (discountAmount > 0 && Math.abs((invoice.paid_amount || 0) - preDiscTotal) < 0.05)
-        ? (invoice.paid_amount || 0) - discountAmount
-        : (invoice.paid_amount || 0);
-      const dueAmt         = Math.max(0, preDiscTotal - discountAmount - paidAmt);
+      const preDiscTotal   = preDiscountTotal;
+      const paidAmt        = displayPaidAmount;
+      const dueAmt         = balanceDue;
 
       const sumW = 223;
       const sumX = 356;
@@ -2002,12 +1999,9 @@ export const generateInvoicePDF = async (invoice, settings) => {
       page.drawLine({ start: { x: marginX, y: tableTop }, end: { x: marginX, y: tableBottom }, color: eBorder, thickness: 0.6 });
 
       // ── TOTALS ─────────────────────────────────────────────────
-      const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-      const preDiscTotal   = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-      const paidAmt        = (discountAmount > 0 && Math.abs((invoice.paid_amount || 0) - preDiscTotal) < 0.05)
-        ? (invoice.paid_amount || 0) - discountAmount
-        : (invoice.paid_amount || 0);
-      const dueAmt         = Math.max(0, preDiscTotal - discountAmount - paidAmt);
+      const preDiscTotal   = preDiscountTotal;
+      const paidAmt        = displayPaidAmount;
+      const dueAmt         = balanceDue;
 
       const boxW  = 190;
       const boxX  = width - marginX - boxW;
@@ -2588,12 +2582,9 @@ export const generateInvoicePDF = async (invoice, settings) => {
       page.drawLine({ start: { x: marginX, y: tableTop }, end: { x: marginX, y: tableBottom }, color: pmiBlack, thickness: 1 });
 
       // ── TOTALS ─────────────────────────────────────────────────
-      const discountAmount = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-      const preDiscTotal   = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-      const paidAmt        = (discountAmount > 0 && Math.abs((invoice.paid_amount || 0) - preDiscTotal) < 0.05)
-        ? (invoice.paid_amount || 0) - discountAmount
-        : (invoice.paid_amount || 0);
-      const dueAmt         = Math.max(0, preDiscTotal - discountAmount - paidAmt);
+      const preDiscTotal   = preDiscountTotal;
+      const paidAmt        = displayPaidAmount;
+      const dueAmt         = balanceDue;
 
       const boxW  = 190;
       const boxX  = width - marginX - boxW;
@@ -2974,8 +2965,8 @@ export const generateInvoicePDF = async (invoice, settings) => {
       const totRowH = 20;
 
       // Draw border box around totals
-      const realDiscountAmt = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-      const isnPreDiscountTotal = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
+      const realDiscountAmt = discountAmount;
+      const isnPreDiscountTotal = preDiscountTotal;
       const isnTotals = [
         { label: 'Sub-Total', val: `₹${issnFmt(invoice.subtotal)}` },
         { label: 'Tax (18%)', val: `₹${issnFmt(invoice.gst_amount)}` },
@@ -3224,12 +3215,10 @@ export const generateInvoicePDF = async (invoice, settings) => {
       };
       const pFmt = (num) => '\u20B9' + pNumFmt(num);
 
-      const pDisc = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
-      const pPreDiscTotal = (parseFloat(invoice.subtotal) || 0) + (parseFloat(invoice.gst_amount) || 0);
-      const pPaid = (pDisc > 0 && Math.abs(invoice.paid_amount - pPreDiscTotal) < 0.05)
-        ? invoice.paid_amount - pDisc
-        : (invoice.paid_amount || 0);
-      const pDue = Math.max(0, pPreDiscTotal - pDisc - pPaid);
+      const pDisc = discountAmount;
+      const pPreDiscTotal = preDiscountTotal;
+      const pPaid = displayPaidAmount;
+      const pDue = balanceDue;
 
       // ── HEADER BAND ──────────────────────────────────────────
       const hH = pl.header.height; // 124
@@ -3793,7 +3782,7 @@ export const generateInvoicePDF = async (invoice, settings) => {
       // --- TOTALS SECTION ---
       {
         currentY -= 15;
-        const realDiscountAmt = parseFloat(invoice.invoice_profile?.discount_amount) || 0;
+        const realDiscountAmt = discountAmount;
         const cgstTotal = Math.round(((parseFloat(invoice.gst_amount) || 0) / 2) * 100) / 100;
         const secondTaxTotal = Math.round(((parseFloat(invoice.gst_amount) || 0) - cgstTotal) * 100) / 100;
         const summaryLabels = [
